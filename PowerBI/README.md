@@ -12,3 +12,6 @@ The dashboard presents:
 - Interactive filtering and exploration
 
 The dashboard was developed using Microsoft Power BI, with DAX measures and a relational data model.
+
+#Dashboard Preview
+![Online Retail Store Dashboard](online_store_dqr.png)
