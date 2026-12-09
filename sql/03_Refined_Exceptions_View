@@ -1,0 +1,205 @@
+-- ============================================================
+-- ONLINE RETAIL DATA QUALITY REPORTING
+-- 04. REFINED EXCEPTIONS VIEW
+-- ============================================================
+-- Purpose:
+-- Refine exception identification by introducing:
+-- 1. DuplicateRowNumber to isolate excess duplicate records.
+-- 2. Unspecified Country as an additional issue category.
+-- 3. Negative Quantity as an issue requiring investigation.
+--
+-- This is the refined version of the exceptions logic.
+-- ============================================================
+
+USE [DQRs];
+GO
+
+ALTER VIEW [dbo].[vw_DQR_Exceptions]
+AS
+
+WITH SourceRows AS (
+    SELECT
+        r.InvoiceNo,
+        r.StockCode,
+        r.Description,
+        r.Quantity,
+        r.InvoiceDate,
+        r.UnitPrice,
+
+        -- Convert UnitPrice to a numeric value for validation.
+        -- Empty strings are converted to NULL before conversion.
+        TRY_CONVERT(
+            DECIMAL(18,4),
+            NULLIF(LTRIM(RTRIM(r.UnitPrice)), '')
+        ) AS UnitPriceNumeric,
+
+        r.CustomerID,
+        r.Country,
+
+        -- Count occurrences of each exact record.
+        COUNT_BIG(*) OVER (
+            PARTITION BY
+                r.InvoiceNo,
+                r.StockCode,
+                r.Description,
+                r.Quantity,
+                r.InvoiceDate,
+                r.UnitPrice,
+                r.CustomerID,
+                r.Country
+        ) AS DuplicateCount,
+
+        -- Assign a row number within each duplicate group.
+        -- The first occurrence is retained; subsequent rows
+        -- are treated as excess duplicate records.
+        ROW_NUMBER() OVER (
+            PARTITION BY
+                r.InvoiceNo,
+                r.StockCode,
+                r.Description,
+                r.Quantity,
+                r.InvoiceDate,
+                r.UnitPrice,
+                r.CustomerID,
+                r.Country
+            ORDER BY (SELECT NULL)
+        ) AS DuplicateRowNumber
+
+    FROM dbo.OnlineRetail r
+)
+
+SELECT
+    s.InvoiceNo,
+    s.StockCode,
+    s.Description,
+    s.Quantity,
+    s.InvoiceDate,
+    s.UnitPrice,
+    s.UnitPriceNumeric,
+    s.CustomerID,
+    s.Country,
+    s.DuplicateCount,
+    s.DuplicateRowNumber,
+
+    i.IssueCategory,
+    i.IssueDetail
+
+FROM SourceRows s
+
+-- Evaluate multiple issue conditions for each source record.
+CROSS APPLY (
+    VALUES
+
+    ('Missing CustomerID', 'CustomerID is missing',
+        CASE WHEN s.CustomerID IS NULL
+        THEN 1 ELSE 0 END),
+
+    ('Missing Description', 'Description is missing',
+        CASE WHEN s.Description IS NULL
+          OR LTRIM(RTRIM(s.Description)) = ''
+        THEN 1 ELSE 0 END),
+
+    ('Missing InvoiceNo', 'Invoice number is missing',
+        CASE WHEN s.InvoiceNo IS NULL
+          OR LTRIM(RTRIM(s.InvoiceNo)) = ''
+        THEN 1 ELSE 0 END),
+
+    ('Missing StockCode', 'Stock code is missing',
+        CASE WHEN s.StockCode IS NULL
+          OR LTRIM(RTRIM(s.StockCode)) = ''
+        THEN 1 ELSE 0 END),
+
+    ('Missing Country', 'Country is missing',
+        CASE WHEN s.Country IS NULL
+          OR LTRIM(RTRIM(s.Country)) = ''
+        THEN 1 ELSE 0 END),
+
+    -- LOWER allows the comparison to recognise different
+    -- capitalisation of the word 'Unspecified'.
+    ('Unspecified Country', 'Country is recorded as Unspecified',
+        CASE WHEN LOWER(LTRIM(RTRIM(s.Country))) = 'unspecified'
+        THEN 1 ELSE 0 END),
+
+    ('Missing InvoiceDate', 'Invoice date is missing',
+        CASE WHEN s.InvoiceDate IS NULL
+        THEN 1 ELSE 0 END),
+
+    ('Missing UnitPrice', 'Unit price is missing',
+        CASE WHEN s.UnitPrice IS NULL
+          OR LTRIM(RTRIM(s.UnitPrice)) = ''
+        THEN 1 ELSE 0 END),
+
+    ('Invalid UnitPrice', 'Unit price cannot be converted to a number',
+        CASE WHEN NULLIF(LTRIM(RTRIM(s.UnitPrice)), '') IS NOT NULL
+          AND s.UnitPriceNumeric IS NULL
+        THEN 1 ELSE 0 END),
+
+    ('Negative UnitPrice', 'Unit price is below zero',
+        CASE WHEN s.UnitPriceNumeric < 0
+        THEN 1 ELSE 0 END),
+
+    ('Zero UnitPrice', 'Unit price is zero',
+        CASE WHEN s.UnitPriceNumeric = 0
+        THEN 1 ELSE 0 END),
+
+    ('Missing Quantity', 'Quantity is missing',
+        CASE WHEN s.Quantity IS NULL
+        THEN 1 ELSE 0 END),
+
+    ('Negative Quantity', 'Quantity is below zero',
+        CASE WHEN s.Quantity < 0
+        THEN 1 ELSE 0 END),
+
+    ('Zero Quantity', 'Quantity is zero',
+        CASE WHEN s.Quantity = 0
+        THEN 1 ELSE 0 END),
+
+    -- Flag only duplicate occurrences after the first row.
+    ('Duplicate Record', 'Excess exact duplicate record',
+        CASE WHEN s.DuplicateCount > 1
+          AND s.DuplicateRowNumber > 1
+        THEN 1 ELSE 0 END)
+
+) i (IssueCategory, IssueDetail, IsIssue)
+
+-- Only return records where an issue was identified.
+WHERE i.IsIssue = 1;
+GO
+
+
+-- Verification: count exceptions by issue category.
+SELECT
+    IssueCategory,
+    COUNT_BIG(*) AS IssueCount
+FROM dbo.vw_DQR_Exceptions
+GROUP BY IssueCategory
+ORDER BY IssueCategory;
+
+
+-- Verify the number of distinct invoice numbers affected
+-- by exact duplicate groups.
+WITH DuplicateInvoices AS (
+    SELECT
+        InvoiceNo,
+        StockCode,
+        Description,
+        Quantity,
+        InvoiceDate,
+        UnitPrice,
+        CustomerID,
+        Country
+    FROM dbo.OnlineRetail
+    GROUP BY
+        InvoiceNo,
+        StockCode,
+        Description,
+        Quantity,
+        InvoiceDate,
+        UnitPrice,
+        CustomerID,
+        Country
+    HAVING COUNT_BIG(*) > 1
+)
+SELECT
+    COUNT(DISTINCT InvoiceNo) AS DuplicateInvoiceNoGroups
+FROM DuplicateInvoices;
