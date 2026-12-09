@@ -1,0 +1,96 @@
+# Data Quality Assessment Methodology
+
+## 1. Introduction
+
+This document outlines the methodology applied in the Online Retail Data Quality Reporting project. The assessment uses SQL Server to identify data quality exceptions and Power BI to analyse and communicate the results.
+
+## 2. Data Quality Dimensions
+
+Seven dimensions were established to structure the assessment.
+
+| Dimension | Assessment focus |
+|---|---|
+| Accuracy | Whether values are reasonable and reflect expected business information. |
+| Completeness | Whether required information is populated. |
+| Uniqueness | Whether transaction records contain unintended duplicates. |
+| Consistency | Whether related fields and values align logically. |
+| Validity | Whether values conform to defined rules and acceptable formats. |
+| Timeliness | Whether information is sufficiently current for its intended use. |
+| Integrity | Whether relationships and dependencies between data elements are maintained. |
+
+## 3. Exception Identification
+
+SQL validation rules were applied to identify the following exceptions:
+
+- Missing customer identifiers.
+- Missing product descriptions.
+- Missing transaction identifiers and stock codes.
+- Missing or unspecified country information.
+- Missing, invalid, negative or zero unit prices.
+- Missing, negative or zero quantities.
+- Duplicate transaction records.
+- Transaction values requiring further investigation.
+
+Each identified exception was assigned an issue category and supporting description.
+
+## 4. Duplicate Record Assessment
+
+Duplicate records were identified by comparing transaction attributes, including invoice number, stock code, description, quantity, invoice date, unit price, customer ID and country.
+
+The assessment distinguishes duplicate groups from excess duplicate rows. The first occurrence is retained, while subsequent identical occurrences are flagged as duplicate exceptions.
+
+## 5. Business Context and Interpretation
+
+Not every unusual value automatically represents an error.
+
+For example, negative quantities may represent product returns or credit adjustments. These values are identified for assessment rather than automatically treated as invalid transactions.
+
+Similarly, zero unit prices are flagged for investigation because they may require additional business context.
+
+## 6. Data Quality Dimension Mapping
+
+Identified issue categories are mapped to the relevant data quality dimensions through a dedicated mapping structure.
+
+This allows exceptions to be analysed at both issue-category and dimension level, supporting more structured reporting.
+
+## 7. Scoring Methodology
+
+Five dimensions contribute to the weighted overall Data Quality Report score.
+
+| Dimension | Weight |
+|---|---:|
+| Validity | 25% |
+| Consistency | 25% |
+| Accuracy | 20% |
+| Completeness | 15% |
+| Uniqueness | 15% |
+
+The dimension score is calculated as:
+
+**Dimension Score = (Valid Records / Assessed Records) × 100**
+
+Completeness uses assessed field values as its denominator, while the other scored dimensions use transaction records.
+
+Timeliness and Integrity are included in the assessment framework but excluded from the current overall score because sufficient supporting data and business rules were not available.
+
+## 8. Reporting and Visualisation
+
+Microsoft Power BI is used to present the assessment results through:
+
+- Overall data quality scoring.
+- Dimension-level performance.
+- Exception category breakdowns.
+- Monthly trends.
+- Geographical analysis.
+- Interactive filtering and exploration.
+
+## 9. Limitations
+
+The assessment is based on the available dataset and the validation rules established for this project.
+
+Some exceptions require business interpretation before corrective action can be determined. The results should therefore be understood as an assessment of the defined rules rather than a definitive judgement on every transaction.
+
+---
+
+**Project:** Online Retail Data Quality Reporting  
+**Tools:** SQL Server | Microsoft Power BI | DAX
