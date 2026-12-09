@@ -2,16 +2,25 @@
 
 This folder contains the Power BI reporting component of the Online Retail Data Quality Reporting project.
 
-The dashboard presents:
+## Dashboard Preview
 
-- Overall Data Quality Report score
-- Data quality scores by dimension
-- Data quality exceptions and issue categories
-- Monthly data quality trends
-- Geographical distribution of identified exceptions
-- Interactive filtering and exploration
+![Online Retail DQR.pbix](online-retail-dqr-dashboard.png)
 
-The dashboard was developed using Microsoft Power BI, with DAX measures and a relational data model.
+## Power BI Report
 
-# Dashboard Preview
-![Online Retail Store Dashboard](online_store_dqr.png)
+**File:** `Online_Retail_DQR.pbix`
+
+The interactive report includes:
+
+- Overall Data Quality Report score.
+- Data quality scores by dimension.
+- Data quality exceptions and issue categories.
+- Monthly data quality trends.
+- Geographical distribution of identified exceptions.
+- Interactive filtering and exploration.
+
+## Tools Used
+
+- Microsoft Power BI
+- DAX
+- Power Query
