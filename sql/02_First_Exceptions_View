@@ -1,0 +1,134 @@
+-- ============================================================
+-- ONLINE RETAIL DATA QUALITY REPORTING
+-- 02. INITIAL EXCEPTIONS VIEW
+-- ============================================================
+-- Purpose:
+-- Develop an exception-level view to identify potential
+-- data quality issues in the source transaction records.
+--
+-- This is the initial development version.
+-- A refined version is documented separately.
+-- ============================================================
+
+CREATE VIEW dbo.vw_DQ_Exceptions
+AS
+
+-- Prepare source records and calculate duplicate occurrences.
+WITH SourceRows AS (
+    SELECT
+        r.InvoiceNo,
+        r.StockCode,
+        r.Description,
+        r.Quantity,
+        r.InvoiceDate,
+        r.UnitPrice,
+
+        -- Convert UnitPrice into a numeric value for validation.
+        -- TRY_CONVERT returns NULL when conversion is unsuccessful.
+        TRY_CONVERT(
+            DECIMAL(18,4),
+            NULLIF(LTRIM(RTRIM(r.UnitPrice)), '')
+        ) AS UnitPriceNumeric,
+
+        r.CustomerID,
+        r.Country,
+
+        -- COUNT_BIG counts how many times each exact record occurs.
+        COUNT_BIG(*) OVER (
+            PARTITION BY
+                r.InvoiceNo,
+                r.StockCode,
+                r.Description,
+                r.Quantity,
+                r.InvoiceDate,
+                r.UnitPrice,
+                r.CustomerID,
+                r.Country
+        ) AS DuplicateCount
+
+    FROM dbo.OnlineRetail r
+)
+
+SELECT
+    s.InvoiceNo,
+    s.StockCode,
+    s.Description,
+    s.Quantity,
+    s.InvoiceDate,
+    s.UnitPrice,
+    s.UnitPriceNumeric,
+    s.CustomerID,
+    s.Country,
+    s.DuplicateCount,
+    i.IssueCategory,
+    i.IssueDetail
+
+FROM SourceRows s
+
+-- CROSS APPLY evaluates several issue conditions for each row.
+-- Each condition returns an issue category, explanation and flag.
+CROSS APPLY (
+    VALUES
+    ('Missing CustomerID', 'CustomerID is missing',
+        CASE WHEN s.CustomerID IS NULL THEN 1 ELSE 0 END),
+
+    ('Missing Description', 'Product description is missing',
+        CASE WHEN s.Description IS NULL
+          OR LTRIM(RTRIM(s.Description)) = ''
+        THEN 1 ELSE 0 END),
+
+    ('Missing InvoiceNo', 'Invoice number is missing',
+        CASE WHEN s.InvoiceNo IS NULL
+          OR LTRIM(RTRIM(s.InvoiceNo)) = ''
+        THEN 1 ELSE 0 END),
+
+    ('Missing StockCode', 'Stock code is missing',
+        CASE WHEN s.StockCode IS NULL
+          OR LTRIM(RTRIM(s.StockCode)) = ''
+        THEN 1 ELSE 0 END),
+
+    ('Missing Country', 'Country is missing',
+        CASE WHEN s.Country IS NULL
+          OR LTRIM(RTRIM(s.Country)) = ''
+        THEN 1 ELSE 0 END),
+
+    ('Missing InvoiceDate', 'Invoice date is missing',
+        CASE WHEN s.InvoiceDate IS NULL THEN 1 ELSE 0 END),
+
+    ('Missing UnitPrice', 'Unit price is missing',
+        CASE WHEN s.UnitPrice IS NULL
+          OR LTRIM(RTRIM(s.UnitPrice)) = ''
+        THEN 1 ELSE 0 END),
+
+    ('Invalid UnitPrice', 'Unit price cannot be converted to a number',
+        CASE WHEN NULLIF(LTRIM(RTRIM(s.UnitPrice)), '') IS NOT NULL
+          AND s.UnitPriceNumeric IS NULL
+        THEN 1 ELSE 0 END),
+
+    ('Negative UnitPrice', 'Unit price is below zero',
+        CASE WHEN s.UnitPriceNumeric < 0 THEN 1 ELSE 0 END),
+
+    ('Zero UnitPrice', 'Unit price is zero',
+        CASE WHEN s.UnitPriceNumeric = 0 THEN 1 ELSE 0 END),
+
+    ('Missing Quantity', 'Quantity is missing',
+        CASE WHEN s.Quantity IS NULL THEN 1 ELSE 0 END),
+
+    ('Zero Quantity', 'Quantity is zero',
+        CASE WHEN s.Quantity = 0 THEN 1 ELSE 0 END),
+
+    ('Negative Quantity - Investigate',
+        'Negative quantity without cancellation prefix',
+        CASE WHEN s.Quantity < 0
+          AND (s.InvoiceNo NOT LIKE 'C%' OR s.InvoiceNo IS NULL)
+        THEN 1 ELSE 0 END),
+
+    -- Initial logic flags every record in a duplicate group.
+    ('Duplicate Record', 'Exact record appears more than once',
+        CASE WHEN s.DuplicateCount > 1 THEN 1 ELSE 0 END)
+
+) i (IssueCategory, IssueDetail, IsIssue)
+
+-- Return only records where an issue condition was identified.
+WHERE i.IsIssue = 1;
+GO
