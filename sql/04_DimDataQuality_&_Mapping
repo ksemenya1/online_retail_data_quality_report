@@ -1,0 +1,145 @@
+-- ============================================================
+-- ONLINE RETAIL DATA QUALITY REPORTING
+-- 05. DATA QUALITY DIMENSIONS AND ISSUE MAPPING
+-- ============================================================
+-- Purpose:
+-- Create the data quality dimension structure and establish
+-- relationships between issue categories and dimensions.
+--
+-- Seven dimensions:
+-- Accuracy, Completeness, Uniqueness, Consistency,
+-- Validity, Timeliness and Integrity.
+-- Used only 5
+-- ============================================================
+
+
+-- Preview the exceptions before setting up the mapping structure.
+SELECT TOP 5 *
+FROM dbo.vw_DQR_Exceptions;
+
+
+-- 1. Create the data quality dimension table.
+-- IDENTITY automatically generates a unique DimensionID.
+-- UNIQUE prevents the same dimension name being inserted twice.
+
+CREATE TABLE dbo.Dim_DQ_Dimension (
+    DimensionID INT IDENTITY(1,1) PRIMARY KEY,
+    DQDimension VARCHAR(50) NOT NULL UNIQUE
+);
+
+
+-- 2. Populate the seven data quality dimensions.
+
+INSERT INTO dbo.Dim_DQ_Dimension(DQDimension)
+VALUES
+    ('Accuracy'),
+    ('Completeness'),
+    ('Uniqueness'),
+    ('Consistency'),
+    ('Validity'),
+    ('Timeliness'),
+    ('Integrity');
+
+
+-- 3. Rename the dimension column.
+-- sp_rename changes the column name from DQDimension
+-- to DQ_Dimensions.
+
+EXEC sp_rename
+    'dbo.Dim_DQ_Dimension.DQDimension',
+    'DQ_Dimensions',
+    'COLUMN';
+
+
+-- Verify the dimension table.
+SELECT *
+FROM dbo.Dim_DQ_Dimension;
+
+
+-- 4. Create the issue mapping table.
+-- Each IssueCategory is assigned a DimensionID.
+-- The foreign key ensures that the referenced dimension exists.
+
+CREATE TABLE dbo.Map_DQ_Issues (
+    IssueCategory VARCHAR(100) PRIMARY KEY,
+    DimensionID INT NOT NULL,
+    FOREIGN KEY (DimensionID)
+        REFERENCES dbo.Dim_DQ_Dimension(DimensionID)
+);
+
+
+-- 5. Insert the initial issue mappings.
+-- Missing customer and description information are mapped
+-- to Completeness.
+-- Duplicate records are mapped to Uniqueness.
+
+INSERT INTO dbo.Map_DQ_Issues
+    (IssueCategory, DimensionID)
+SELECT 'Missing CustomerID', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Completeness'
+
+UNION ALL
+
+SELECT 'Missing Description', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Completeness'
+
+UNION ALL
+
+SELECT 'Duplicate Record', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Uniqueness';
+
+
+-- Verify the initial mappings.
+-- JOIN connects each issue category to its dimension name.
+
+SELECT
+    m.IssueCategory,
+    d.DQ_Dimensions
+FROM dbo.Map_DQ_Issues m
+JOIN dbo.Dim_DQ_Dimension d
+    ON m.DimensionID = d.DimensionID;
+
+
+-- 6. Add the remaining issue mappings.
+
+INSERT INTO dbo.Map_DQ_Issues
+    (IssueCategory, DimensionID)
+
+SELECT 'Unspecified Country', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Completeness'
+
+UNION ALL
+
+SELECT 'Zero UnitPrice', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Accuracy'
+
+UNION ALL
+
+SELECT 'Negative UnitPrice', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Validity'
+
+UNION ALL
+
+SELECT 'Negative Quantity', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Consistency';
+
+
+-- Review all dimensions and their associated issue categories.
+-- LEFT JOIN retains dimensions even if no issue is mapped to them.
+
+SELECT
+    d.DQ_Dimensions,
+    m.IssueCategory
+FROM dbo.Dim_DQ_Dimension d
+LEFT JOIN dbo.Map_DQ_Issues m
+    ON d.DimensionID = m.DimensionID
+ORDER BY
+    d.DQ_Dimensions,
+    m.IssueCategory;
