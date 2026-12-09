@@ -1,0 +1,147 @@
+-- ============================================================
+-- ONLINE RETAIL DATA QUALITY REPORTING
+-- 01. EXPLORATORY DATA ANALYSIS (EDA)
+-- ============================================================
+-- Purpose:
+-- Explore the source dataset and identify potential data
+-- quality issues before developing the reporting solution.
+--
+-- Source table: dbo.OnlineRetail
+-- Total source records: 541,909
+-- ============================================================
+
+
+-- 1. Preview the source dataset
+-- Retrieves the first 10 records to understand the structure
+-- and contents of the OnlineRetail table.
+
+SELECT TOP 10 *
+FROM dbo.OnlineRetail;
+
+
+-- 2. Identify missing values
+-- Counts NULL values in key customer, product and pricing fields.
+
+SELECT 
+    COUNT(*) AS TotalRecords,
+    SUM(CASE WHEN CustomerID IS NULL THEN 1 ELSE 0 END) AS MissingCustomerID,
+    SUM(CASE WHEN Description IS NULL THEN 1 ELSE 0 END) AS MissingDescription,
+    SUM(CASE WHEN UnitPrice IS NULL THEN 1 ELSE 0 END) AS MissingPrice
+FROM dbo.OnlineRetail;
+
+
+-- 3. Identify duplicate records
+-- Groups records using all eight transaction attributes.
+-- HAVING COUNT(*) > 1 returns only groups appearing more than once.
+-- ORDER BY displays the largest duplicate groups first.
+
+SELECT
+    InvoiceNo,
+    StockCode,
+    Description,
+    Quantity,
+    InvoiceDate,
+    UnitPrice,
+    CustomerID,
+    Country,
+    COUNT(*) AS Duplicates
+FROM dbo.OnlineRetail
+GROUP BY
+    InvoiceNo,
+    StockCode,
+    Description,
+    Quantity,
+    InvoiceDate,
+    UnitPrice,
+    CustomerID,
+    Country
+HAVING COUNT(*) > 1
+ORDER BY Duplicates DESC;
+
+
+-- 4. Validate UnitPrice
+-- Checks for missing, invalid, negative and zero prices.
+--
+-- LTRIM/RTRIM remove leading and trailing spaces.
+-- NULLIF converts empty strings into NULL.
+-- TRY_CONVERT attempts to convert UnitPrice into DECIMAL.
+-- If conversion fails, TRY_CONVERT returns NULL.
+
+SELECT
+    COUNT(*) AS TotalRecords,
+    SUM(CASE WHEN UnitPrice IS NULL OR LTRIM(RTRIM(UnitPrice)) = '' THEN 1 ELSE 0 END) AS MissingPrices,
+    SUM(CASE WHEN NULLIF(LTRIM(RTRIM(UnitPrice)), '') IS NOT NULL AND TRY_CONVERT(DECIMAL(18,4), UnitPrice) IS NULL THEN 1 ELSE 0 END) AS InvalidPrices,
+    SUM(CASE WHEN TRY_CONVERT(DECIMAL(18,4), UnitPrice) < 0 THEN 1 ELSE 0 END) AS NegativePrices,
+    SUM(CASE WHEN TRY_CONVERT(DECIMAL(18,4), UnitPrice) = 0 THEN 1 ELSE 0 END) AS ZeroPrices
+FROM dbo.OnlineRetail;
+
+
+-- 5. Validate Quantity
+-- Identifies missing, negative and zero quantities.
+-- Negative quantities require further investigation because
+-- they may represent returns or credit adjustments.
+
+SELECT
+    COUNT(*) AS TotalRecords,
+    SUM(CASE WHEN Quantity IS NULL THEN 1 ELSE 0 END) AS MissingQuantity,
+    SUM(CASE WHEN Quantity < 0 THEN 1 ELSE 0 END) AS NegativeQuantity,
+    SUM(CASE WHEN Quantity = 0 THEN 1 ELSE 0 END) AS ZeroQuantity
+FROM dbo.OnlineRetail;
+
+
+-- 6. Investigate negative quantities
+-- Compares negative quantities against invoice numbers
+-- beginning with 'C', which indicates cancellation invoices.
+
+SELECT
+    COUNT(*) AS TotalRecords,
+    SUM(CASE WHEN InvoiceNo LIKE 'C%' THEN 1 ELSE 0 END) AS CancelledInvoices,
+    SUM(CASE WHEN InvoiceNo NOT LIKE 'C%' THEN 1 ELSE 0 END) AS Others
+FROM dbo.OnlineRetail
+WHERE Quantity < 0;
+
+
+-- 7. Check invoice date validation
+-- Identifies missing invoice dates and establishes the
+-- earliest and latest transaction dates in the dataset.
+
+SELECT
+    COUNT(*) AS TotalRecords,
+    SUM(CASE WHEN InvoiceDate IS NULL THEN 1 ELSE 0 END) AS DateMissing,
+    MIN(InvoiceDate) AS EarliestInvoiceDate,
+    MAX(InvoiceDate) AS LastestInvoiceDate
+FROM dbo.OnlineRetail;
+
+
+-- 8. Investigate unusual transactions
+-- Examines cancellation-prefixed invoices with both
+-- non-negative and negative quantities.
+
+SELECT
+    COUNT(*) AS TotalRecords,
+    SUM(CASE WHEN InvoiceNo LIKE 'C%' AND Quantity >= 0 THEN 1 ELSE 0 END) AS Cancelled_With_No_Negative_Quantity,
+    SUM(CASE WHEN InvoiceNo LIKE 'C%' AND Quantity < 0 THEN 1 ELSE 0 END) AS Cancelled_Without_Negative_Prefix
+FROM dbo.OnlineRetail;
+
+
+-- 9. Check transaction identifiers and country completeness
+-- LTRIM/RTRIM remove surrounding spaces so whitespace-only
+-- values are also identified as missing.
+
+SELECT
+    COUNT(*) AS TotalRecords,
+    SUM(CASE WHEN InvoiceNo IS NULL OR LTRIM(RTRIM(InvoiceNo)) = '' THEN 1 ELSE 0 END) AS MissingInvoiceNo,
+    SUM(CASE WHEN StockCode IS NULL OR LTRIM(RTRIM(StockCode)) = '' THEN 1 ELSE 0 END) AS MissingStockCode,
+    SUM(CASE WHEN Country IS NULL OR LTRIM(RTRIM(Country)) = '' THEN 1 ELSE 0 END) AS MissingCountry
+FROM dbo.OnlineRetail;
+
+
+-- 10. Further investigate customer and product completeness
+-- Examines missing customer identifiers and product descriptions.
+-- This provides a closer look at two important descriptive fields.
+
+SELECT
+    COUNT(*) AS TotalRecords,
+    SUM(CASE WHEN CustomerID IS NULL THEN 1 ELSE 0 END) AS MissingCustomerID,
+    SUM(CASE WHEN Description IS NULL OR LTRIM(RTRIM(DESCRIPTION)) = '' THEN 1 ELSE 0 END) AS MissingDescription
+FROM dbo.OnlineRetail;
