@@ -87,4 +87,4 @@ The SQL development and Power BI reporting components have been developed for th
 ---
 
 **Developed by:** Koketso Semenya  
-**Focus areas:** Data Analytics | Data Quality | Business Intelligence
+**Focus areas:** Data Analytics | Data Quality | Business Intelligence | SQL | PowerBI
