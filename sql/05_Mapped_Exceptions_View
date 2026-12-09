@@ -1,0 +1,101 @@
+-- ============================================================
+-- ONLINE RETAIL DATA QUALITY REPORTING
+-- 06. MAPPED EXCEPTIONS VIEW
+-- ============================================================
+-- Purpose:
+-- Combine exception records with their assigned data quality
+-- dimensions to support dimension-level reporting in Power BI.
+-- ============================================================
+
+
+-- 1. Create the mapped exceptions view.
+-- The LEFT JOIN retains exception records even when
+-- an issue category has not yet been mapped.
+
+CREATE VIEW dbo.vw_DQR_Exceptions_Mapped
+AS
+
+SELECT
+    e.*,
+    m.DimensionID,
+    d.DQ_Dimensions
+
+FROM dbo.vw_DQR_Exceptions e
+
+LEFT JOIN dbo.Map_DQ_Issues m
+    ON e.IssueCategory = m.IssueCategory
+
+LEFT JOIN dbo.Dim_DQ_Dimension d
+    ON m.DimensionID = d.DimensionID;
+GO
+
+
+-- 2. Verify the initial mapping results.
+-- Groups exceptions by issue category and data quality dimension.
+
+SELECT
+    IssueCategory,
+    DQ_Dimensions,
+    COUNT(*) AS IssueCount
+FROM dbo.vw_DQR_Exceptions_Mapped
+GROUP BY
+    IssueCategory,
+    DQ_Dimensions
+ORDER BY DQ_Dimensions;
+
+
+-- 3. Add the remaining issue mappings.
+-- These mappings extend the initial three categories.
+
+INSERT INTO dbo.Map_DQ_Issues
+    (IssueCategory, DimensionID)
+
+SELECT 'Unspecified Country', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Completeness'
+
+UNION ALL
+
+SELECT 'Zero UnitPrice', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Accuracy'
+
+UNION ALL
+
+SELECT 'Negative UnitPrice', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Validity'
+
+UNION ALL
+
+SELECT 'Negative Quantity', DimensionID
+FROM dbo.Dim_DQ_Dimension
+WHERE DQ_Dimensions = 'Consistency';
+
+
+-- 4. Verify the updated mapping results.
+-- Confirms how exceptions are distributed across dimensions.
+
+SELECT
+    IssueCategory,
+    DQ_Dimensions,
+    COUNT(*) AS IssueCount
+FROM dbo.vw_DQR_Exceptions_Mapped
+GROUP BY
+    IssueCategory,
+    DQ_Dimensions
+ORDER BY DQ_Dimensions;
+
+
+-- 5. Review all dimensions and their associated issue categories.
+-- LEFT JOIN ensures all seven dimensions remain visible.
+
+SELECT
+    d.DQ_Dimensions,
+    m.IssueCategory
+FROM dbo.Dim_DQ_Dimension d
+LEFT JOIN dbo.Map_DQ_Issues m
+    ON d.DimensionID = m.DimensionID
+ORDER BY
+    d.DQ_Dimensions,
+    m.IssueCategory;
